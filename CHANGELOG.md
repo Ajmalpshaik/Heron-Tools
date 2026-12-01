@@ -4,6 +4,13 @@ All notable changes to Heron Tools. Dates are yyyy-mm-dd.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-01
+
+Auto Dimension, the Quick Menu Colour and Effect looks, View Crop as one button, new ribbon icons (7 of them so far),
+the Autodesk App Store package and no double install. Release notes: [docs/releases/1.3.0.md](docs/releases/1.3.0.md).
+Published as the **Latest** release on the owner's word (2026-12-01), **before** his Revit test: every item below
+still needs a real Revit test, and Model Walk is still DRAFT.
+
 ### Added - Autodesk App Store paperwork (NEEDS A REAL REVIT TEST for the About window)
 - **[PRIVACY.md](PRIVACY.md):** Heron Tools collects no personal data and sends nothing over the internet; lists every
   settings and log file it writes under `%AppData%\HeronTools` and how to delete them.
@@ -44,8 +51,8 @@ All notable changes to Heron Tools. Dates are yyyy-mm-dd.
 ### Changed
 
 - **New ribbon icons (in progress):** Quick Menu and Quick Menu Settings in a soft white 3D look; Filter Pro,
-  Colorize (now a paint roller), Reset Graphics (a ring arrow) and View Crop in orange 3D clay. The rest of the
-  icons follow. Needs a real Revit look on the light and dark ribbon.
+  Colorize (now a paint roller), Reset Graphics (a ring arrow), View Crop and 3D Section Box in orange 3D clay. The
+  rest of the icons follow. Needs a real Revit look on the light and dark ribbon.
 - **View panel layout:** Filter Pro, Colorize and View Crop are now one stack of three small buttons (like Unhide
   All / Toggle Links / Highlight); Reset Graphics and 3D Section Box stay big buttons. Needs a real Revit look.
 - **3D Snapshot is now called 3D Section Box** (button text, tooltips, messages, Undo name, docs): it fits the

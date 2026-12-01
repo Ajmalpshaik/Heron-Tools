@@ -20,7 +20,8 @@ Revit brings the .NET runtime it needs (.NET Framework 4.7.2 for 2020, 4.8 for 2
 
 1. **Download** `HeronToolsInstaller.exe` from the newest release on the
    [Releases page](https://github.com/Ajmalpshaik/Heron-Tools/releases) (the top one, under **Assets**). A
-   **Pre-release** badge means that version has not been tested in a real Revit yet. To check the download,
+   **Pre-release** badge means that version has not been tested in a real Revit yet; without the badge, the release
+   notes still say what needs a Revit test. To check the download,
    compare `Get-FileHash .\HeronToolsInstaller.exe` in PowerShell with the release's `SHA256SUMS.txt`.
 2. **Run it.** The installer is not code-signed yet, so Windows may show "Windows protected your PC". Click
    **More info**, then **Run anyway**.
