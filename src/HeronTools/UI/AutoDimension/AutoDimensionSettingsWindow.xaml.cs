@@ -27,7 +27,7 @@ namespace HeronTools.UI.AutoDimension
             new KeyValuePair<DatumSourceScope, string>(DatumSourceScope.None, "Do not dimension"),
             new KeyValuePair<DatumSourceScope, string>(DatumSourceScope.ThisModel, "This model"),
             new KeyValuePair<DatumSourceScope, string>(DatumSourceScope.LinkedModels, "Linked models"),
-            new KeyValuePair<DatumSourceScope, string>(DatumSourceScope.ThisModelAndLinks, "This model and linked models"),
+            new KeyValuePair<DatumSourceScope, string>(DatumSourceScope.ThisModelAndLinks, "This model and links"),
         };
 
         private readonly IList<string> _typeNames;
@@ -141,6 +141,8 @@ namespace HeronTools.UI.AutoDimension
             bool chain = ChainCheck.IsChecked == true;
             bool overall = OverallCheck.IsChecked == true;
             SkipOverallForTwoCheck.IsEnabled = chain && overall;
+            ChainTypeCombo.IsEnabled = chain;
+            OverallTypeCombo.IsEnabled = overall;
 
             AutoDimensionSide side = Side;
             bool top = side != AutoDimensionSide.OtherEnd;
@@ -149,9 +151,9 @@ namespace HeronTools.UI.AutoDimension
             TopChain.Visibility = top && chain ? Visibility.Visible : Visibility.Collapsed;
             BottomOverall.Visibility = bottom && overall ? Visibility.Visible : Visibility.Collapsed;
             BottomChain.Visibility = bottom && chain ? Visibility.Visible : Visibility.Collapsed;
-            // With one row only, it sits at the first gap from the heads.
-            TopOverall.Margin = top && overall && !chain ? new Thickness(0, -14, 0, 0) : new Thickness(0);
-            BottomOverall.Margin = bottom && overall && !chain ? new Thickness(0, 14, 0, 0) : new Thickness(0);
+            // Nearest the bubbles: the overall, then the chain. With the chain alone, it takes the overall's place.
+            TopChain.Margin = top && chain && !overall ? new Thickness(0, -14, 0, 0) : new Thickness(0);
+            BottomChain.Margin = bottom && chain && !overall ? new Thickness(0, 10, 0, 0) : new Thickness(0);
 
             DatumSourceScope grids = ScopeAt(GridsFromCombo);
             DatumSourceScope levels = ScopeAt(LevelsFromCombo);
@@ -172,12 +174,12 @@ namespace HeronTools.UI.AutoDimension
             if (grids == DatumSourceScope.None && levels == DatumSourceScope.None)
                 return "Grids and levels are both set to \"Do not dimension\" - choose where at least one comes from.";
             if (!TryGap(FirstGapBox.Text, out double first))
-                return "Heads to first row: type a number from 0 to " + AutoDimensionSettings.MaxGapMm + " mm.";
+                return "Bubble to first row: type a number from 0 to " + AutoDimensionSettings.MaxGapMm + " mm.";
             if (!TryGap(RowGapBox.Text, out double between))
                 return "Between rows: type a number from 0 to " + AutoDimensionSettings.MaxGapMm + " mm.";
             if (chain && overall && between <= 0)
                 return "Between rows must be more than 0 mm when both rows are ticked - at 0 they lie on top of each other.";
-            return first >= 0 ? null : "Heads to first row cannot be below 0 mm.";
+            return first >= 0 ? null : "Bubble to first row cannot be below 0 mm.";
         }
 
         private static bool TryGap(string text, out double value)

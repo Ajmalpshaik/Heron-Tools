@@ -4,6 +4,15 @@ All notable changes to Heron Tools. Dates are yyyy-mm-dd.
 
 ## [Unreleased]
 
+### Changed - Auto Dimension (NEEDS A REAL REVIT TEST)
+- Rows are measured **from the grid and level bubbles**, so they sit between the bubbles and the crop instead of
+  inside the crop. Only an annotation crop pulls them back (a dimension outside it is hidden). If there is not
+  enough room, the rows reach inside the crop and the report says so.
+- **Overall first, then chain:** the overall sits nearest the bubbles, the chain one gap further in.
+- **Settings window redesigned, smaller:** 560 wide instead of 720, no scrolling. Each row's dimension type sits
+  next to its tick box, the gaps are on one line ("Bubble to first row", "Between rows"), and the sketch shows the
+  crop, the overall and the chain in their new places.
+
 ## [1.3.0] - 2026-12-01
 
 Auto Dimension, the Quick Menu Colour and Effect looks, View Crop as one button, new ribbon icons (7 of them so far),

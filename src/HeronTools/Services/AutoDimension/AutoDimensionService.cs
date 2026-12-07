@@ -5,8 +5,8 @@
 // Heron-Layer:  revit
 // See docs/metadata-standard.md
 
-// Places dimension rows across the grids and levels of the active view: each set of parallel datums gets a chain
-// and an overall, just inside the datum heads, in one named Undo step. Never shows a window; the command does.
+// Places dimension rows across the grids and levels of the active view: each set of parallel datums gets an overall
+// and a chain, measured in from the datum bubbles (overall nearest), in one named Undo step. Never shows a window.
 
 using System;
 using System.Collections.Generic;
@@ -205,6 +205,7 @@ namespace HeronTools.Services.AutoDimension
             internal double HeadMinus;         // ... and on the - side
             internal int BubblesPlus;
             internal int BubblesMinus;
+            internal bool FromBubbles;         // the heads are the drawn datum ends (false: the crop stands in)
         }
 
         private static IEnumerable<DatumSet> BuildSets(List<DatumLine> lines, string kind, CropFrame crop, AutoDimensionReport report)
@@ -334,6 +335,7 @@ namespace HeronTools.Services.AutoDimension
             List<DatumLine> drawn = spaced.Where(l => l.HasExtent).ToList();
             if (drawn.Count > 0)
             {
+                set.FromBubbles = true;
                 set.HeadPlus = drawn.Max(l => Math.Max(l.Start.Dot(along), l.End.Dot(along)));
                 set.HeadMinus = drawn.Min(l => Math.Min(l.Start.Dot(along), l.End.Dot(along)));
                 foreach (DatumLine l in drawn)
@@ -354,10 +356,11 @@ namespace HeronTools.Services.AutoDimension
                 return null;
             }
 
-            // The heads may run past the crop (cut off on the sheet): keep the rows inside what is shown.
-            if (crop != null)
+            // The rows are measured from the bubbles, so they sit between the bubbles and the crop (owner's choice,
+            // 2026-12-07). Only an annotation crop hides a dimension, so only that pulls the start point back.
+            if (crop != null && crop.HasAnnotationFrame && set.FromBubbles)
             {
-                crop.Range(along, out double lo, out double hi);
+                crop.AnnotationRange(along, out double lo, out double hi);
                 set.HeadPlus = Math.Min(set.HeadPlus, hi);
                 set.HeadMinus = Math.Max(set.HeadMinus, lo);
             }
@@ -388,13 +391,17 @@ namespace HeronTools.Services.AutoDimension
             if (settings.OverallRow && !overall)
                 report.Note("Where only two " + set.Kind + " are in line the overall was left out - it would repeat the chain.");
 
-            // Nearest the heads first: the chain, then the overall one gap further in (as agreed with the owner).
+            // Nearest the bubbles first: the overall, then the chain one gap further in (owner's choice, 2026-12-07).
             var rows = new List<KeyValuePair<List<DatumLine>, DimensionType>>();
-            if (settings.ChainRow)
-                rows.Add(new KeyValuePair<List<DatumLine>, DimensionType>(set.Members, chainType));
             if (overall)
                 rows.Add(new KeyValuePair<List<DatumLine>, DimensionType>(
                     new List<DatumLine> { set.Members.First(), set.Members.Last() }, overallType));
+            if (settings.ChainRow)
+                rows.Add(new KeyValuePair<List<DatumLine>, DimensionType>(set.Members, chainType));
+
+            double cropLow = double.NaN, cropHigh = double.NaN;
+            if (crop != null && set.FromBubbles)
+                crop.Range(set.Along, out cropLow, out cropHigh);
 
             var ends = new List<bool>(); // true = the + end
             bool bubblePlus = set.BubblesPlus >= set.BubblesMinus;
@@ -418,6 +425,10 @@ namespace HeronTools.Services.AutoDimension
                 foreach (KeyValuePair<List<DatumLine>, DimensionType> row in rows)
                 {
                     double at = plusEnd ? set.HeadPlus - gap : set.HeadMinus + gap;
+                    if (!double.IsNaN(cropLow) && at > cropLow + SameLineTolerance && at < cropHigh - SameLineTolerance)
+                        report.Note("Some rows sit inside the crop: there is not enough room between the crop and the " +
+                                    set.Kind.TrimEnd('s') + " bubbles. Move the bubbles further out, or make the gaps " +
+                                    "smaller in Auto Dimension > Settings.");
                     MakeRow(doc, view, plane, set, row.Key, row.Value, at, existingRows, report);
                     gap += step;
                 }
@@ -545,10 +556,17 @@ namespace HeronTools.Services.AutoDimension
         // Crop
         // ---------------------------------------------------------------------------------------------------------
 
-        /// <summary>The view's crop region on its plane (its 8 corners), or null when the crop is off.</summary>
+        /// <summary>
+        /// The view's crop region on its plane (its 8 corners), and its annotation crop when that is on; null when
+        /// the crop is off.
+        /// </summary>
         private sealed class CropFrame
         {
             private readonly List<Flat> _corners = new List<Flat>();
+            private readonly List<Flat> _annotationCorners = new List<Flat>();
+
+            /// <summary>True when the annotation crop is on: a dimension outside it is not shown.</summary>
+            internal bool HasAnnotationFrame => _annotationCorners.Count > 0;
 
             internal static CropFrame Of(View view, ViewPlane plane)
             {
@@ -564,7 +582,35 @@ namespace HeronTools.Services.AutoDimension
                     foreach (double y in new[] { box.Min.Y, box.Max.Y })
                         foreach (double z in new[] { box.Min.Z, box.Max.Z })
                             frame._corners.Add(plane.ToFlat(transform.OfPoint(new XYZ(x, y, z))));
+
+                frame.ReadAnnotationCrop(view, plane);
                 return frame;
+            }
+
+            private void ReadAnnotationCrop(View view, ViewPlane plane)
+            {
+                try
+                {
+                    Parameter on = view.get_Parameter(BuiltInParameter.VIEWER_ANNOTATION_CROP_ACTIVE);
+                    if (on == null || on.AsInteger() != 1)
+                        return;
+                    ViewCropRegionShapeManager manager = view.GetCropRegionShapeManager();
+                    if (manager == null || !manager.CanHaveAnnotationCrop)
+                        return;
+                    CurveLoop loop = manager.GetAnnotationCropShape();
+                    if (loop == null)
+                        return;
+                    foreach (Curve curve in loop)
+                    {
+                        _annotationCorners.Add(plane.ToFlat(curve.GetEndPoint(0)));
+                        _annotationCorners.Add(plane.ToFlat(curve.GetEndPoint(1)));
+                    }
+                }
+                catch (Autodesk.Revit.Exceptions.ApplicationException)
+                {
+                    // No annotation crop to read: the rows are not pulled back by it.
+                    _annotationCorners.Clear();
+                }
             }
 
             /// <summary>How far the crop reaches, measured along <paramref name="direction"/>.</summary>
@@ -572,6 +618,13 @@ namespace HeronTools.Services.AutoDimension
             {
                 low = _corners.Min(c => c.Dot(direction));
                 high = _corners.Max(c => c.Dot(direction));
+            }
+
+            /// <summary>How far the annotation crop reaches, measured along <paramref name="direction"/>.</summary>
+            internal void AnnotationRange(Flat direction, out double low, out double high)
+            {
+                low = _annotationCorners.Min(c => c.Dot(direction));
+                high = _annotationCorners.Max(c => c.Dot(direction));
             }
         }
     }
