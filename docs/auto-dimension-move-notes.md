@@ -24,7 +24,7 @@ row does not stop the others; a dimension type saved in another project is kept 
 
 | Problem in AJ-Tools | Fix in Heron Tools |
 |---|---|
-| Rows were placed **outside the crop edge**. With an annotation crop they could be cut off; with no crop they ran over the grid bubbles. | Rows sit **just inside the grid and level heads** (owner's choice, 2026-11-22), measured from the heads as drawn in this view, and are kept inside the crop. |
+| Rows were placed **outside the crop edge**. With an annotation crop they could be cut off; with no crop they ran over the grid bubbles. | Rows are measured **in from the grid and level bubbles** as drawn in this view, so they sit between the bubbles and the crop: the **overall nearest the bubbles, the chain one gap further in** (owner's choice, 2026-12-07; it replaced "chain first, kept inside the crop" of 2026-11-22). Only an **annotation crop** pulls the start point back, because a dimension outside it is hidden. When the room between bubbles and crop is too small, the rows reach inside the crop and the report says so. |
 | Grids at an angle to the screen (a wing at 30 degrees) were skipped. | Grids are grouped by direction; every parallel set gets its own rows, measured square to the grids. |
 | Callouts cut from a section (view type Detail) were refused. | Allowed. Plan or section is decided by which way the view looks, so a plan-type callout is still a plan. |
 | A row was skipped when **every** grid had **any** dimension - a wall-to-grid dimension on each grid stopped the grid row. | Only a dimension on exactly the same grids (or levels) counts as "already in the view". |
@@ -42,16 +42,18 @@ row does not stop the others; a dimension type saved in another project is kept 
 
 | # | Test | Expect |
 |---|---|---|
-| 1 | Floor plan, cropped, grids A-F and 1-8, bubbles at top and left: **Grids** | Chain just inside the top heads and inside the left heads, overall one gap further in; one Undo step |
+| 1 | Floor plan, cropped, grids A-F and 1-8, bubbles at top and left, room left between bubbles and crop: **Grids** | Overall 8 mm in from the top and left bubbles, chain 6 mm further in, both outside the crop; one Undo step |
 | 1b | Grids with bubbles at the bottom and right only | Rows at the bottom and right (checks the bubble end is read right) |
 | 2 | Same view, run **Grids** again | Nothing new; "already in the view" in the report |
 | 3 | Settings: Both ends; run in a fresh plan | Rows at both ends of each set (both ends really placed) |
 | 4 | Plan with a wing of grids at 30 degrees | The angled set gets its own rows, square to the grids |
-| 5 | Section with levels and grids: **Grids and Levels** | Level rows inside the level heads, grid rows inside the grid heads |
+| 5 | Section with levels and grids: **Grids and Levels** | Level rows in from the level heads, grid rows in from the grid bubbles, overall first |
 | 6 | Callout of that section | Same as 5 |
 | 7 | Plan with a multi-segment grid | One stop for it, no duplicate |
 | 8 | Linked architectural model with grids, Grids from = Linked models | Rows to the linked grids; check they stay when the view is reopened |
-| 9 | Annotation crop on, grids running past the crop | Rows inside the crop, all visible |
+| 9 | Annotation crop on, grids running past the annotation crop | Rows measured from the annotation crop edge, all visible |
+| 9b | Bubbles only 5 mm outside the crop | Rows reach inside the crop; the report notes it |
+| 9c | Settings window | Fits on screen without scrolling; the sketch shows overall above chain; untick Overall and the chain moves up |
 | 10 | Select three grids, then **Grids** | Only those three dimensioned |
 | 11 | Settings: chain type set; open another project without that type | Default type used; report names the missing type |
 | 12 | Each Revit year 2020, 2024, 2026, 2027 | Same results |

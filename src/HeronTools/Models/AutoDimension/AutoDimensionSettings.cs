@@ -59,10 +59,12 @@ namespace HeronTools.Models.AutoDimension
 
         public AutoDimensionSide Side { get; set; } = AutoDimensionSide.BubbleEnd;
 
-        /// <summary>Sheet millimetres from the grid heads to the first row (times the view scale in the model).</summary>
+        /// <summary>
+        /// Sheet millimetres from the grid bubbles in to the first row, the overall (times the view scale in the model).
+        /// </summary>
         public double FirstGapMm { get; set; } = 8.0;
 
-        /// <summary>Sheet millimetres between the first and second row.</summary>
+        /// <summary>Sheet millimetres between the first row (overall) and the second (chain).</summary>
         public double RowGapMm { get; set; } = 6.0;
 
         /// <summary>Dimension type name for the chain. Empty = the project's default.</summary>
