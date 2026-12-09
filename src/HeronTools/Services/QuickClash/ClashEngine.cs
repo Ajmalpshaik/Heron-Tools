@@ -8,7 +8,8 @@
 // Quick Clash - the clash test itself. Two steps, so a big model stays quick:
 //   1. boxes: every element's box (grown by the clearance) is swept along X; only overlapping boxes go on;
 //   2. shapes: for those pairs only, Revit cuts the two solids against each other (Hard) or the shortest gap
-//      between them is measured (Clearance).
+//      between them is measured (Clearance). A mesh closed into a solid (an IFC object) is tested the same way;
+//      a mesh that would not close is tested by its box only, and a clash with it is listed as Approximate.
 // Reads the model only - changes nothing.
 
 using System;
@@ -30,9 +31,21 @@ namespace HeronTools.Services.QuickClash
         public bool StoppedByEsc { get; set; }
         public bool HitLimit { get; set; }
 
+        /// <summary>More Approximate rows than <see cref="ClashEngine.MaxClashes"/>: the rest were not listed.</summary>
+        public bool ApproximateLimit { get; set; }
+
         /// <summary>Pairs whose shapes were too detailed to compare every edge: their gap was measured on a sample of edges.</summary>
         public int GapSampled { get; set; }
         public TimeSpan Elapsed { get; set; }
+
+        /// <summary>Elements tested whose meshes were closed into solids (an IFC object, usually) - tested exactly.</summary>
+        public HashSet<ClashItem> FromMeshes { get; } = new HashSet<ClashItem>();
+
+        /// <summary>Elements tested with at least one mesh that would not close - that part was tested by its box only.</summary>
+        public HashSet<ClashItem> BoxedMeshes { get; } = new HashSet<ClashItem>();
+
+        /// <summary>Elements near the other side with no shape Quick Clash can read (no solid, no mesh) - not tested.</summary>
+        public HashSet<ClashItem> NoShape { get; } = new HashSet<ClashItem>();
     }
 
     internal static class ClashEngine
@@ -127,6 +140,7 @@ namespace HeronTools.Services.QuickClash
 
             EscPressed();   // clears Windows' "pressed since last asked": an Esc from before Run must not stop it
             long lastEscCheck = 0;
+            int exact = 0, approximate = 0;
 
             foreach (KeyValuePair<ClashItem, ClashItem> pair in pairs)
             {
@@ -144,15 +158,28 @@ namespace HeronTools.Services.QuickClash
                 ClashResult clash = TestPair(pair.Key, pair.Value, settings, toleranceFeet, clearanceFeet, result);
                 if (clash == null)
                     continue;
+                if (clash.Kind == ClashKind.Approximate)
+                {
+                    // Box-only rows have their own limit, so they never end the run before a real clash is found.
+                    if (approximate >= MaxClashes)
+                    {
+                        result.ApproximateLimit = true;
+                        continue;
+                    }
+                    approximate++;
+                    result.Clashes.Add(clash);
+                    continue;
+                }
                 result.Clashes.Add(clash);
-                if (result.Clashes.Count >= MaxClashes)
+                if (++exact >= MaxClashes)
                 {
                     result.HitLimit = true;
                     break;
                 }
             }
 
-            // Hard first (deepest first), then clearance (closest first), then the pairs Revit could not compare.
+            // Hard first (deepest first), then clearance (closest first), then approximate (boxed meshes), then the
+            // pairs Revit could not compare.
             List<ClashResult> ordered = result.Clashes
                 .OrderBy(c => c.Kind)
                 .ThenBy(c => c.Kind == ClashKind.Hard ? -c.Millimetres : c.Millimetres)
@@ -169,10 +196,59 @@ namespace HeronTools.Services.QuickClash
         private static ClashResult TestPair(ClashItem a, ClashItem b, QuickClashSettings s, double toleranceFeet, double clearanceFeet,
             ClashRunResult result)
         {
+            Note(a, result);
+            Note(b, result);
+            if (a.HasNoShape || b.HasNoShape)
+                return null;                            // no body (e.g. a family of lines only) - counted above
+
+            ClashResult exact = TestSolids(a, b, s, toleranceFeet, clearanceFeet, result);
+            if (exact != null && exact.Kind != ClashKind.NotChecked)
+                return exact;
+
+            // A mesh that would not close into a solid: only its box can be tested.
+            if ((a.MeshBoxes.Count > 0 || b.MeshBoxes.Count > 0) && BoxesMeet(a, b, s.ClearanceOn ? clearanceFeet : 0))
+                return Make(ClashKind.Approximate, 0, a, b);
+            return exact;
+        }
+
+        /// <summary>Counts an element once for the run's status line: closed meshes, boxed meshes, no shape at all.</summary>
+        private static void Note(ClashItem item, ClashRunResult result)
+        {
+            if (item.HasNoShape)
+                result.NoShape.Add(item);
+            if (item.SolidsFromMeshes > 0)
+                result.FromMeshes.Add(item);
+            if (item.MeshBoxes.Count > 0)
+                result.BoxedMeshes.Add(item);
+        }
+
+        /// <summary>
+        /// True when a boxed mesh of one element meets any part of the other (its solids' boxes or its own boxed
+        /// meshes), or comes within <paramref name="growFeet"/> of it.
+        /// </summary>
+        private static bool BoxesMeet(ClashItem a, ClashItem b, double growFeet)
+        {
+            List<SolidPart> partsA = a.Solids.Concat(a.MeshBoxes).ToList();
+            List<SolidPart> partsB = b.Solids.Concat(b.MeshBoxes).ToList();
+            foreach (SolidPart pa in partsA)
+            foreach (SolidPart pb in partsB)
+            {
+                if (pa.Solid != null && pb.Solid != null)
+                    continue;                           // two real solids were already tested exactly
+                if (BoxesOverlap(pa.Min, pa.Max, pb.Min, pb.Max, growFeet))
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>The exact test between the two elements' solids (Hard, Clearance or Not checked), or null.</summary>
+        private static ClashResult TestSolids(ClashItem a, ClashItem b, QuickClashSettings s, double toleranceFeet, double clearanceFeet,
+            ClashRunResult result)
+        {
             List<SolidPart> solidsA = a.Solids;
             List<SolidPart> solidsB = b.Solids;
             if (solidsA.Count == 0 || solidsB.Count == 0)
-                return null;                            // no body (e.g. a family of lines only)
+                return null;                            // one side is only boxed meshes
 
             bool intersects = false, refused = false;
             double depth = 0;
@@ -363,6 +439,15 @@ namespace HeronTools.Services.QuickClash
             List<Face> facesB = FacesNear(solidsB, zoneMin, zoneMax);
             if (facesA.Count == 0 || facesB.Count == 0)
                 return double.MaxValue;
+            if (facesA.Count + facesB.Count > MaxWalkFaces)
+            {
+                // A mesh closed into a solid (an IFC object) has one face per triangle: walking over thousands of them
+                // for every seed would hold Revit for minutes on one pair. Walk over an even spread of them instead.
+                sampled = true;
+                double keep = (double)MaxWalkFaces / (facesA.Count + facesB.Count);
+                facesA = EvenSample(facesA, Math.Max(1, (int)(facesA.Count * keep)));
+                facesB = EvenSample(facesB, Math.Max(1, (int)(facesB.Count * keep)));
+            }
 
             double best = double.MaxValue;
 
@@ -412,11 +497,11 @@ namespace HeronTools.Services.QuickClash
         }
 
         /// <summary>About <paramref name="count"/> items, evenly spread over the list.</summary>
-        private static List<XYZ[]> EvenSample(List<XYZ[]> items, int count)
+        private static List<T> EvenSample<T>(List<T> items, int count)
         {
             if (count >= items.Count)
                 return items;
-            var sample = new List<XYZ[]>(count);
+            var sample = new List<T>(count);
             double step = (double)items.Count / count;
             for (int i = 0; i < count; i++)
                 sample.Add(items[(int)(i * step)]);
@@ -431,10 +516,47 @@ namespace HeronTools.Services.QuickClash
                 if (!BoxesOverlap(part.Min, part.Max, min, max, 0))
                     continue;
                 foreach (Face face in part.Solid.Faces)
-                    faces.Add(face);
+                    if (FaceMayBeNear(face, min, max))
+                        faces.Add(face);
             }
             return faces;
         }
+
+        /// <summary>
+        /// False only for a flat face with straight edges that lies wholly outside the zone (it cannot hold a gap below
+        /// the limit). Any other face is kept. This drops most triangles of a closed IFC mesh before the walking.
+        /// </summary>
+        private static bool FaceMayBeNear(Face face, XYZ min, XYZ max)
+        {
+            if (!(face is PlanarFace))
+                return true;
+            double minX = double.MaxValue, minY = double.MaxValue, minZ = double.MaxValue;
+            double maxX = double.MinValue, maxY = double.MinValue, maxZ = double.MinValue;
+            try
+            {
+                foreach (EdgeArray loop in face.EdgeLoops)
+                foreach (Edge edge in loop)
+                {
+                    if (!(edge.AsCurve() is Line))
+                        return true;                    // an arc can bulge past its end points: keep the face
+                    foreach (XYZ p in new[] { edge.Evaluate(0), edge.Evaluate(1) })
+                    {
+                        minX = Math.Min(minX, p.X); minY = Math.Min(minY, p.Y); minZ = Math.Min(minZ, p.Z);
+                        maxX = Math.Max(maxX, p.X); maxY = Math.Max(maxY, p.Y); maxZ = Math.Max(maxZ, p.Z);
+                    }
+                }
+            }
+            catch (Autodesk.Revit.Exceptions.ApplicationException)
+            {
+                return true;
+            }
+            if (minX > maxX)
+                return true;
+            return BoxesOverlap(new XYZ(minX, minY, minZ), new XYZ(maxX, maxY, maxZ), min, max, 0);
+        }
+
+        /// <summary>At most this many faces (both sides together) are walked over when measuring one gap.</summary>
+        private const int MaxWalkFaces = 3000;
 
         /// <summary>Straight pieces of every edge that comes near the zone.</summary>
         private static List<XYZ[]> Segments(List<SolidPart> solids, XYZ min, XYZ max)

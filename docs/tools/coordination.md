@@ -38,6 +38,11 @@ and **Synchronize with Central**, so no clash colours are saved. **Run** and **R
 - 3D views only (the button is greyed in other views).
 - Only what the view shows is tested.
 - Revit 2020-2022: link elements are tested inside the section box.
+- **IFC links** (Insert > Link IFC) work like any link. An IFC object Revit could only bring in as a mesh is closed
+  into a solid in memory and tested exactly. If it will not close, only its box is tested and the clash is listed as
+  **Approximate** - check those by eye. Meshes are read only in linked models (never topography); this model's
+  own elements are tested by their solids, as before. The status line after **Run** counts them, and any element with no shape
+  that could not be tested.
 - The colours you pick in the window are remembered on this PC.
 
 Screenshot needed: the Quick Clash window next to a 3D view with clashes in red and green.

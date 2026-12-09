@@ -485,7 +485,7 @@ namespace HeronTools.Services.QuickClash
 
             // ---- colour the view: one Undo step
             List<ClashResult> clashes = found.Clashes;
-            List<ClashResult> coloured = clashes.Where(c => c.Kind != ClashKind.NotChecked).ToList();
+            List<ClashResult> coloured = clashes.Where(c => c.IsClash).ToList();
 
             // A memory is only the truth while its colours are still on the view. Once the view is back to its own
             // colours (Reset, Undo, or changed by hand since), the copy is old: forget it and copy afresh, so a
@@ -555,7 +555,7 @@ namespace HeronTools.Services.QuickClash
             // ---- linked clash elements: the overlay
             var linkedIds = new HashSet<long>(coloured.Where(c => c.BIsLinked).Select(c => c.ElementBId));
             _linkedSolidsById = itemsB.Where(i => linkedIds.Contains(i.Id))
-                .ToDictionary(i => i.Id, i => i.Solids.Select(p => p.Solid).ToList());
+                .ToDictionary(i => i.Id, i => i.OverlaySolids());   // a boxed IFC mesh is drawn as its box
             _overlayColour = s.ColourB;
             _overlayLinkId = linkId;
             _overlayLinkTransform = toHost;
@@ -587,12 +587,24 @@ namespace HeronTools.Services.QuickClash
         {
             int hard = found.Clashes.Count(c => c.Kind == ClashKind.Hard);
             int clear = found.Clashes.Count(c => c.Kind == ClashKind.Clearance);
+            int approximate = found.Clashes.Count(c => c.Kind == ClashKind.Approximate);
             int notChecked = found.Clashes.Count(c => c.Kind == ClashKind.NotChecked);
             string seconds = found.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture);
-            string text = hard + clear == 0
+            string text = hard + clear + approximate == 0
                 ? "No clashes between " + countA.ToString("N0", CultureInfo.InvariantCulture) + " and " +
                   countB.ToString("N0", CultureInfo.InvariantCulture) + " elements (" + seconds + " s). The view was not coloured."
-                : (hard + clear) + " clashes found in " + seconds + " s. The view shows them in colour until you press Reset view.";
+                : (hard + clear + approximate) + " clashes found in " + seconds + " s. The view shows them in colour until you press Reset view.";
+            if (found.FromMeshes.Count > 0)
+                text += " " + found.FromMeshes.Count + " mesh element(s) (usually from an IFC link) were closed into solids and tested exactly.";
+            if (approximate > 0)
+                text += " " + approximate + " clash(es) are Approximate: a mesh element (usually from an IFC link) " +
+                        "could only be tested by its box - check those by eye.";
+            if (found.ApproximateLimit)
+                text += " Only the first " + ClashEngine.MaxClashes + " Approximate clashes are listed - tighten the section box to see the rest.";
+            if (approximate == 0 && found.BoxedMeshes.Count > 0)
+                text += " " + found.BoxedMeshes.Count + " mesh element(s) could only be tested by their box; none of those boxes clashed.";
+            if (found.NoShape.Count > 0)
+                text += " " + found.NoShape.Count + " element(s) near the test have no shape Quick Clash can read, so they were not tested.";
             if (found.HitLimit)
                 text += " Stopped at " + ClashEngine.MaxClashes + " clashes - tighten the section box to see the rest.";
             if (notChecked > 0)

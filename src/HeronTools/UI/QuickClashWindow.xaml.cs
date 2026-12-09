@@ -128,12 +128,14 @@ namespace HeronTools.UI
 
             int hard = clashes.Count(c => c.Kind == ClashKind.Hard);
             int clear = clashes.Count(c => c.Kind == ClashKind.Clearance);
+            int approximate = clashes.Count(c => c.Kind == ClashKind.Approximate);
             ResultsTab.Header = clashes.Count > 0 ? "Results (" + clashes.Count + ")" : "Results";
             ResultsSummaryText.Text = clashes.Count == 0
                 ? "No clashes"
-                : (hard + clear) + " clashes · " + hard + " hard · " + clear + " clearance";
+                : (hard + clear + approximate) + " clashes · " + hard + " hard · " + clear + " clearance" +
+                  (approximate > 0 ? " · " + approximate + " approximate" : "");
             StatusText.Text = status;
-            if (hard + clear > 0)
+            if (hard + clear + approximate > 0)
                 Tabs.SelectedItem = ResultsTab;
             UpdatePicked();
         }
