@@ -292,6 +292,10 @@
                                                             <DataTrigger Binding="{Binding KindText}" Value="Clearance">
                                                                 <Setter Property="Foreground" Value="{StaticResource AccentWarning}"/>
                                                             </DataTrigger>
+                                                            <DataTrigger Binding="{Binding KindText}" Value="Approximate">
+                                                                <Setter Property="Foreground" Value="{StaticResource AccentGray}"/>
+                                                                <Setter Property="ToolTip" Value="A mesh element (usually from an IFC link) tested by its box only - check by eye."/>
+                                                            </DataTrigger>
                                                             <DataTrigger Binding="{Binding KindText}" Value="Not checked">
                                                                 <Setter Property="Foreground" Value="{StaticResource TextDisabled}"/>
                                                             </DataTrigger>

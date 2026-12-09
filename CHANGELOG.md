@@ -4,6 +4,19 @@ All notable changes to Heron Tools. Dates are yyyy-mm-dd.
 
 ## [Unreleased]
 
+### Added - Quick Clash tests IFC mesh objects (NEEDS A REAL REVIT TEST)
+- A linked IFC object that Revit brought in as a **mesh** (a skin of triangles, no solid) was skipped with no
+  message - a duct through a mesh beam showed no clash. Now each mesh is closed into a solid in memory (nothing is
+  added to the model) and tested exactly, like any other element.
+- If a linked element has no solid at all and its mesh will not close (open, damaged, or over 10,000 triangles), it
+  is tested by **its box**; a clash found that way is listed as **Approximate** (grey, no mm) and drawn as a box in
+  the view - check it by eye. Approximate rows have their own 500 limit, so they never crowd out real clashes.
+- Only **linked** models' meshes are read; this model's own elements, and topography, are tested exactly as before.
+- Clearance against a closed mesh walks only the faces near the gap (at most 3,000), so a detailed IFC object
+  cannot freeze Revit on one pair.
+- After **Run** the status line says how many mesh elements were closed, how many were only boxed, and how many
+  elements near the test had no shape Quick Clash can read (not tested).
+
 ### Changed - Auto Dimension (NEEDS A REAL REVIT TEST)
 - Rows are measured **from the grid and level bubbles**, so they sit between the bubbles and the crop instead of
   inside the crop. Only an annotation crop pulls them back (a dimension outside it is hidden). If there is not
